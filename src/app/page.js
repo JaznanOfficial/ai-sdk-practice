@@ -1,11 +1,16 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { useChat } from '@ai-sdk/react';
+import { experimental_useObject as useObject } from '@ai-sdk/react';
+import Link from "next/link";
 
 
 export default function Home() {
-  const { messages, sendMessage } = useChat();
+    const { object, submit, error } = useObject({
+    api: '/api/chat',
+    // schema: notificationSchema,
+  });
+
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef(null);
@@ -16,11 +21,11 @@ export default function Home() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages]);
+  }, [object]);
 
   const handleSendMessage = () => {
     if (input.trim() === "") return;
-    sendMessage({ text: input });
+    submit( input );
     setInput("");
   };
 
@@ -42,36 +47,13 @@ export default function Home() {
       {/* Messages Container */}
       <div className="flex-1 overflow-y-auto p-6">
         <div className="space-y-4">
-          {messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`flex ${
-                msg.role === "user" ? "justify-end" : "justify-start"
-              }`}
-            >
-              <div
-                className={`max-w-xs rounded-lg px-4 py-3 shadow-md ${
-                  msg.role === "user"
-                    ? "bg-blue-600 text-white"
-                    : "bg-slate-700 text-slate-100"
-                }`}
-              >
-                <p className="text-xs font-semibold mb-1">
-                  {msg.role === "user" ? "You" : "AI"}
-                </p>
-                <div className="whitespace-pre-wrap text-sm">
-                  {msg.parts?.map((part, i) => {
-                    switch (part.type) {
-                      case "text":
-                        return <div key={`${msg.id}-${i}`}>{part.text}</div>;
-                      default:
-                        return null;
-                    }
-                  }) || msg.text}
-                </div>
-              </div>
-            </div>
-          ))}
+          {error && <div className="text-red-500">{error.message}</div>}
+          {object?.notifications?.map((notification, index) => (
+        <div key={index}>
+          <p>{notification?.message}</p>
+          {notification?.button && <Link href={notification.button.url} className="text-blue-500 underline">{notification.button.text}</Link>}
+        </div>
+      ))}
 
           {loading && (
             <div className="flex justify-start">
