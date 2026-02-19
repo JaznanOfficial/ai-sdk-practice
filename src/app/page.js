@@ -1,15 +1,12 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { experimental_useObject as useObject } from '@ai-sdk/react';
+import { useChat, experimental_useObject as useObject } from '@ai-sdk/react';
 import Link from "next/link";
 
 
 export default function Home() {
-    const { object, submit, error } = useObject({
-    api: '/api/chat',
-    // schema: notificationSchema,
-  });
+    const {messages,sendMessage, error} = useChat()
 
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -21,11 +18,11 @@ export default function Home() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [object]);
+  }, [messages]);
 
   const handleSendMessage = () => {
     if (input.trim() === "") return;
-    submit( input );
+    sendMessage({ text: input });
     setInput("");
   };
 
@@ -48,12 +45,122 @@ export default function Home() {
       <div className="flex-1 overflow-y-auto p-6">
         <div className="space-y-4">
           {error && <div className="text-red-500">{error.message}</div>}
-          {object?.notifications?.map((notification, index) => (
-        <div key={index}>
-          <p>{notification?.message}</p>
-          {notification?.button && <Link href={notification.button.url} className="text-blue-500 underline">{notification.button.text}</Link>}
-        </div>
-      ))}
+          {messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={`flex ${
+                msg.role === "user" ? "justify-end" : "justify-start"
+              }`}
+            >
+              <div
+                className={`max-w-xs rounded-lg px-4 py-3 shadow-md ${
+                  msg.role === "user"
+                    ? "bg-blue-600 text-white"
+                    : "bg-slate-700 text-slate-100"
+                }`}
+              >
+                <p className="text-xs font-semibold mb-1">
+                  {msg.role === "user" ? "You" : "AI"}
+                </p>
+                <div className="whitespace-pre-wrap text-sm">
+                  {msg.parts?.map((part, i) => {
+                    switch (part.type) {
+                      case "text":
+                        return <div key={`${msg.id}-${i}`}>{part.text}</div>;
+                      
+                      case "tool-getDummyResponse": {
+                        const callId = part.toolCallId;
+                        switch (part.state) {
+                          case "input-streaming":
+                          case "input-available":
+                            return (
+                              <div key={callId} className="mt-2 rounded bg-blue-900/30 p-3 border-l-2 border-blue-500">
+                                <p className="text-xs font-semibold text-blue-400 mb-2">🔍 Fetching users data...</p>
+                                {part.input && (
+                                  <pre className="text-xs text-slate-300 overflow-auto">
+                                    {JSON.stringify(part.input, null, 2)}
+                                  </pre>
+                                )}
+                              </div>
+                            );
+                          case "output-available":
+                            return (
+                              <div key={callId} className="mt-2 rounded bg-green-900/30 p-3 border-l-2 border-green-500">
+                                <p className="text-xs font-semibold text-green-400 mb-2">✅ Users Data Retrieved</p>
+                                {part.output && (
+                                  <div className="text-xs text-slate-300">
+                                    {typeof part.output === 'object' ? (
+                                      <>
+                                        <p className="mb-2"><strong>Total Users:</strong> {part.output.userCount}</p>
+                                        <div className="space-y-2">
+                                          {part.output.users?.slice(0, 5).map((user) => (
+                                            <div key={user.id} className="bg-slate-700/50 p-2 rounded">
+                                              <p><strong>{user.name}</strong></p>
+                                              <p className="text-slate-400">{user.email}</p>
+                                            </div>
+                                          ))}
+                                        </div>
+                                        {part.output.users?.length > 5 && (
+                                          <p className="text-slate-400 mt-2">... and {part.output.users.length - 5} more</p>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <pre className="overflow-auto">
+                                        {JSON.stringify(part.output, null, 2)}
+                                      </pre>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          case "output-error":
+                            return (
+                              <div key={callId} className="mt-2 rounded bg-red-900/30 p-3 border-l-2 border-red-500">
+                                <p className="text-xs font-semibold text-red-400 mb-2">❌ Error</p>
+                                <p className="text-xs text-slate-300">{part.errorText}</p>
+                              </div>
+                            );
+                          default:
+                            return null;
+                        }
+                      }
+
+                      case "dynamic-tool": {
+                        const callId = part.toolCallId;
+                        return (
+                          <div key={callId} className="mt-2 rounded bg-purple-900/30 p-3 border-l-2 border-purple-500">
+                            <p className="text-xs font-semibold text-purple-400 mb-2">🛠️ Tool: {part.toolName}</p>
+                            {part.state === "input-streaming" || part.state === "input-available" ? (
+                              <div>
+                                <p className="text-xs text-slate-300 mb-2">Input:</p>
+                                <pre className="text-xs text-slate-300 overflow-auto bg-slate-800 p-2 rounded">
+                                  {JSON.stringify(part.input, null, 2)}
+                                </pre>
+                              </div>
+                            ) : part.state === "output-available" ? (
+                              <div>
+                                <p className="text-xs text-green-400 mb-2">Result:</p>
+                                <pre className="text-xs text-slate-300 overflow-auto bg-slate-800 p-2 rounded">
+                                  {JSON.stringify(part.output, null, 2)}
+                                </pre>
+                              </div>
+                            ) : part.state === "output-error" ? (
+                              <div>
+                                <p className="text-xs text-red-400">Error: {part.errorText}</p>
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      }
+
+                      default:
+                        return null;
+                    }
+                  }) || msg.text}
+                </div>
+              </div>
+            </div>
+          ))}
 
           {loading && (
             <div className="flex justify-start">
